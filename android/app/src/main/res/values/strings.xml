@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">OpeningTree</string>
+    <string name="title_activity_main">OpeningTree</string>
+    <string name="package_name">com.gustavoksbr.openingtree</string>
+    <string name="custom_url_scheme">com.gustavoksbr.openingtree</string>
+</resources>

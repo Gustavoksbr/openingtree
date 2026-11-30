@@ -1,0 +1,8 @@
+{
+  "appId": "com.gustavoksbr.openingtree",
+  "appName": "OpeningTree",
+  "webDir": "build",
+  "android": {
+    "allowMixedContent": false
+  }
+}

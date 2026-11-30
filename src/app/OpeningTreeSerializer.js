@@ -1,6 +1,7 @@
 import zlib from 'zlib'
 import {Buffer} from 'buffer'
 import { saveAs } from 'file-saver';
+import { isNativeApp, saveBlobNative } from './NativeFiles'
 
 export function serializeOpeningTree(treeData, filename, callback) {
     let chunkedArray = chunk(treeData)
@@ -25,7 +26,14 @@ export function serializeOpeningTree(treeData, filename, callback) {
                         callback("Could not save file")
                         return
                     }
-                    saveAs(new Blob(deflatedChunks, {type: "application/octet-stream"}), filename)
+                    let blob = new Blob(deflatedChunks, {type: "application/octet-stream"})
+                    if(isNativeApp()) {
+                        saveBlobNative(blob, filename)
+                            .then(message => callback(null, message))
+                            .catch(e => callback(`Could not save file: ${e && e.message}`))
+                        return
+                    }
+                    saveAs(blob, filename)
                     callback(null, `Saved opening tree to file ${filename}`)
                 }
             });

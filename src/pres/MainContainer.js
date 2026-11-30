@@ -35,6 +35,7 @@ import GlobalHeader from './GlobalHeader'
 import ControlsContainer from './ControlsContainer'
 import { addStateManagement } from './StateManagement'
 import SnackbarContentWrapper from './SnackbarContentWrapper'
+import * as SessionAutosave from '../app/SessionAutosave'
 export default class MainContainer extends React.Component {
 
   constructor(props){
@@ -271,5 +272,83 @@ export default class MainContainer extends React.Component {
       // hack to fix https://github.com/openingtree/openingtree/issues/243
       // refreshing the chessboard after its initial render seems to fix this issue
       setImmediate(this.handleResize.bind(this))
+
+      this.lastAutosavedCount = 0
+      this.onVisibilityChange = () => {
+        if (document.visibilityState === 'hidden') {
+          SessionAutosave.saveFen(this.state.fen)
+          this.autosaveSession()
+        }
+      }
+      document.addEventListener('visibilitychange', this.onVisibilityChange)
+      this.restoreSession()
+  }
+
+  componentWillUnmount() {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange)
+  }
+
+  componentDidUpdate(prevProps, prevState) {
+      // games finished loading (or the user hit stop): keep a copy of the tree
+      if (prevState.downloadingGames && !this.state.downloadingGames) {
+        this.autosaveSession()
+      }
+  }
+
+  autosaveSession() {
+      let gamesProcessed = this.state.gamesProcessed
+      let graph = this.state.openingGraph.graph
+      if (!gamesProcessed || this.restoringSession ||
+          (gamesProcessed === this.lastAutosavedCount && graph === this.lastAutosavedGraph)) {
+        return
+      }
+      let session = {
+        header: {
+          version: Constants.OPENING_TREE_FILE_CURRENT_VERSION,
+          timestamp: Math.floor(Date.now() / 1000),
+          gamesProcessed: gamesProcessed,
+          settings: { ...this.state.settings, movesSettings: undefined },
+          variant: this.state.variant,
+          fen: this.state.fen
+        },
+        arrays: [[...graph.nodes.entries()], [...graph.pgnStats]]
+      }
+      this.lastAutosavedCount = gamesProcessed
+      this.lastAutosavedGraph = graph
+      SessionAutosave.saveSession(session).catch((e) => {
+        this.lastAutosavedCount = 0
+        console.log('autosave failed', e)
+      })
+  }
+
+  restoreSession() {
+      this.restoringSession = true
+      SessionAutosave.loadSession().then((session) => {
+        if (!session || this.state.gamesProcessed > 0 || this.state.downloadingGames) {
+          return
+        }
+        let header = session.header
+        this.state.openingGraph.setEntries(session.arrays[0], session.arrays[1])
+        this.lastAutosavedCount = header.gamesProcessed
+        this.lastAutosavedGraph = this.state.openingGraph.graph
+        this.importGameState({
+          settings: { ...this.state.settings, ...header.settings },
+          gamesProcessed: header.gamesProcessed,
+          openingGraph: this.state.openingGraph,
+          variant: header.variant
+        })
+        let fen = SessionAutosave.loadFen() || header.fen
+        setImmediate(() => {
+          if (fen) {
+            this.navigateTo(fen, null)
+          }
+          let name = header.settings && header.settings.playerName
+          this.showInfo(`Sessão restaurada${name ? `: ${name}` : ''} (${header.gamesProcessed} partidas)`)
+        })
+      }).catch((e) => {
+        console.log('could not restore session', e)
+      }).finally(() => {
+        this.restoringSession = false
+      })
   }
 }
